@@ -335,7 +335,7 @@ function feed(src,v,dt){
   if(calib){for(let i=0;i<3;i++)acc[i]+=v[i]*dt;return;}
   if(!running||!gyroOn||P.dead)return;
   const m=curMap(),ry=v[m.ya]*m.ys*gyX,rp=v[m.pa]*m.ps*gyY*(invY?-1:1);
-  if(gyroMode==='wheel'){const dz=x=>Math.abs(x)<.01?0:x,k=gyroSens*.45;sm[0]+=(dz(ry)-sm[0])*.5;sm[1]+=(dz(rp)-sm[1])*.5;P.yaw+=sm[0]*dt*k;P.pitch+=sm[1]*dt*k*gyroV;P.pitch=Math.max(-1.35,Math.min(1.35,P.pitch));return;}
+  if(gyroMode==='wheel'){const dz=x=>Math.abs(x)<.01?0:x,k=gyroSens*1.1,ac=x=>1+.8*Math.min(Math.abs(x),3);sm[0]+=(dz(ry)-sm[0])*.7;sm[1]+=(dz(rp)-sm[1])*.7;P.yaw+=sm[0]*dt*k*ac(sm[0]);P.pitch+=sm[1]*dt*k*gyroV*ac(sm[1])*.8;P.pitch=Math.max(-1.35,Math.min(1.35,P.pitch));return;}
   if(gyroMode==='stick'){const L=.7;off[0]=Math.max(-L,Math.min(L,off[0]+(Math.abs(ry)<.01?0:ry)*dt));off[1]=Math.max(-L,Math.min(L,off[1]+(Math.abs(rp)<.01?0:rp)*dt));meter();return;}
   if(gyroMode!=='edge'){if(gyroMode==='codfire'&&!firing)return;
     const dz=x=>Math.abs(x)<.01?0:x,k=gyroSens*.8;sm[0]+=(dz(ry)-sm[0])*.5;sm[1]+=(dz(rp)-sm[1])*.5;

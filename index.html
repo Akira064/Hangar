@@ -87,8 +87,8 @@ canvas.scr{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelat
     <label for="gyo">GIROSCOPIO</label><input id="gyo" type="checkbox" checked>
     <label for="gys">SENS. GIRO</label><input id="gys" type="range" min="1" max="10" step="0.1" value="5"><span style="grid-column:1/-1;color:#6f8399;font-size:8px;margin-top:-6px" id="gysv">x2.8</span>
     <label for="gym">MODO GIRO</label><select id="gym"><option value="edge" selected>CENTRO FIJO + BORDES</option><option value="classic">CLÁSICO (POR VELOCIDAD)</option></select>
-    <label for="gyz">ZONA APUNTADO</label><input id="gyz" type="range" min="4" max="30" step="1" value="12">
-    <label for="gye">VELOC. BORDE</label><input id="gye" type="range" min="0.3" max="3" step="0.1" value="1">
+    <label for="gyz">ZONA APUNTADO</label><input id="gyz" type="range" min="4" max="30" step="1" value="10">
+    <label for="gye">VELOC. BORDE</label><input id="gye" type="range" min="0.3" max="4" step="0.1" value="1.5">
     <label for="gyx">INVERTIR GIRO X</label><input id="gyx" type="checkbox">
     <label for="gyy">INVERTIR GIRO Y</label><input id="gyy" type="checkbox">
     <span style="grid-column:1/-1;color:#9fb4cc;line-height:1.8" id="gst">GIROSCOPIO: SIN COMPROBAR</span>
@@ -322,9 +322,9 @@ function feed(src,v,dt){
   if(!running||!gyroOn||P.dead)return;
   const m=curMap(),ry=v[m.ya]*m.ys*gyX,rp=v[m.pa]*m.ps*gyY*(invY?-1:1);
   if(gyroMode==='classic'){const dz=x=>Math.abs(x)<.012?0:x*(1+.9*Math.min(Math.abs(x),3));P.yaw+=dz(ry)*dt*gyroSens;P.pitch+=dz(rp)*dt*gyroSens;}
-  else{const Z=gyroZone,k=gyroSens*.6,cl=o=>Math.max(-Z,Math.min(Z,o)),L=Z+.9;
+  else{const Z=gyroZone,k=gyroSens*.85,cl=o=>Math.max(-Z,Math.min(Z,o)),L=Z+.9;
     [ry,rp].forEach((r,i)=>{const o0=off[i];let o1=o0+(Math.abs(r)<.008?0:r)*dt;o1=Math.max(-L,Math.min(L,o1));off[i]=o1;
-      const ex=Math.max(0,Math.abs(o1)-Z),d=(cl(o1)-cl(o0))*k+Math.sign(o1)*ex*8*gyroEdge*dt;
+      const ex=Math.max(0,Math.abs(o1)-Z),spd=ex>0?(1+ex*16)*gyroEdge*(i?.6:1):0,d=(cl(o1)-cl(o0))*k+Math.sign(o1)*spd*dt;
       if(i===0)P.yaw+=d;else P.pitch+=d;});
     meter();}
   P.pitch=Math.max(-1.35,Math.min(1.35,P.pitch));
@@ -382,9 +382,9 @@ $('calbtn').addEventListener('click',()=>{audioOn();calibrate();});
 $('gyo').addEventListener('change',e=>gyroOn=e.target.checked);
 const lsG=k=>{try{return localStorage.getItem(k);}catch(_){return null;}},lsS=(k,v)=>{try{localStorage.setItem(k,v);}catch(_){}};
 function setGym(v){gyroMode=v;$('gym').value=v;lsS('h64gym',v);recenter();}
-function setGyz(v){gyroZone=v*Math.PI/180;$('gyz').value=v;lsS('h64gyz',v);meter();}
-function setGye(v){gyroEdge=v;$('gye').value=v;lsS('h64gye',v);}
-setGym(lsG('h64gym')||'edge');setGyz(+lsG('h64gyz')||12);setGye(+lsG('h64gye')||1);
+function setGyz(v){gyroZone=v*Math.PI/180;$('gyz').value=v;lsS('h64gyz2',v);meter();}
+function setGye(v){gyroEdge=v;$('gye').value=v;lsS('h64gye2',v);}
+setGym(lsG('h64gym')||'edge');setGyz(+lsG('h64gyz2')||10);setGye(+lsG('h64gye2')||1.5);
 $('gym').addEventListener('change',e=>setGym(e.target.value));
 $('gyz').addEventListener('input',e=>setGyz(+e.target.value));
 $('gye').addEventListener('input',e=>setGye(+e.target.value));

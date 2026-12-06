@@ -86,9 +86,10 @@ canvas.scr{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelat
     <label for="blf">FILTRO BILINEAL</label><input id="blf" type="checkbox" checked>
     <label for="gyo">GIROSCOPIO</label><input id="gyo" type="checkbox" checked>
     <label for="gys">SENS. GIRO</label><input id="gys" type="range" min="1" max="10" step="0.1" value="5"><span style="grid-column:1/-1;color:#6f8399;font-size:8px;margin-top:-6px" id="gysv">x2.8</span>
-    <label for="gym">MODO GIRO</label><select id="gym"><option value="edge" selected>CENTRO FIJO + BORDES</option><option value="classic">CLÁSICO (POR VELOCIDAD)</option></select>
-    <label for="gyz">ZONA APUNTADO</label><input id="gyz" type="range" min="4" max="30" step="1" value="10">
-    <label for="gye">VELOC. BORDE</label><input id="gye" type="range" min="0.3" max="4" step="0.1" value="1.5">
+    <label for="gym">MODO GIRO</label><select id="gym"><option value="cod" selected>TIPO COD: SIEMPRE</option><option value="codfire">TIPO COD: SOLO AL DISPARAR</option><option value="edge">CENTRO FIJO + BORDES</option></select>
+    <label for="gyz" class="edgeonly">ZONA APUNTADO</label><input class="edgeonly" id="gyz" type="range" min="4" max="30" step="1" value="10">
+    <label for="gye" class="edgeonly">VELOC. BORDE</label><input class="edgeonly" id="gye" type="range" min="0.3" max="4" step="0.1" value="1.5">
+    <label for="gyv">SENS. VERTICAL</label><input id="gyv" type="range" min="0.3" max="2" step="0.05" value="1">
     <label for="gyx">INVERTIR GIRO X</label><input id="gyx" type="checkbox">
     <label for="gyy">INVERTIR GIRO Y</label><input id="gyy" type="checkbox">
     <span style="grid-column:1/-1;color:#9fb4cc;line-height:1.8" id="gst">GIROSCOPIO: SIN COMPROBAR</span>
@@ -302,7 +303,7 @@ function tEnd(ev){for(const t of ev.changedTouches){const s=tch[t.identifier];if
 ui.addEventListener('touchend',tEnd,{passive:false});ui.addEventListener('touchcancel',tEnd,{passive:false});
 
 /* ---------- giroscopio: fuentes unificadas + calibración ---------- */
-let gyroMode='edge',gyroZone=12*Math.PI/180,gyroEdge=1,off=[0,0];
+let sm=[0,0],gyroV=1,gyroMode='cod',gyroZone=12*Math.PI/180,gyroEdge=1,off=[0,0];
 let gyroOn=true,gyroSens=5,gyX=1,gyY=1,gyroSrc='',gyroListen=false,raw=[0,0,0],acc=[0,0,0],calib=false,cal=null;
 try{cal=JSON.parse(localStorage.getItem('h64cal')||'null');}catch(_){}
 const RANK={ori:1,motion:2,sensor:3},SRCN={ori:'ORIENTACIÓN',motion:'MOVIMIENTO',sensor:'SENSOR'};
@@ -321,7 +322,9 @@ function feed(src,v,dt){
   if(calib){for(let i=0;i<3;i++)acc[i]+=v[i]*dt;return;}
   if(!running||!gyroOn||P.dead)return;
   const m=curMap(),ry=v[m.ya]*m.ys*gyX,rp=v[m.pa]*m.ps*gyY*(invY?-1:1);
-  if(gyroMode==='classic'){const dz=x=>Math.abs(x)<.012?0:x*(1+.9*Math.min(Math.abs(x),3));P.yaw+=dz(ry)*dt*gyroSens;P.pitch+=dz(rp)*dt*gyroSens;}
+  if(gyroMode!=='edge'){if(gyroMode==='codfire'&&!firing)return;
+    const dz=x=>Math.abs(x)<.01?0:x,k=gyroSens*.8;sm[0]+=(dz(ry)-sm[0])*.5;sm[1]+=(dz(rp)-sm[1])*.5;
+    P.yaw+=sm[0]*dt*k;P.pitch+=sm[1]*dt*k*gyroV;}
   else{const Z=gyroZone,k=gyroSens*.85,cl=o=>Math.max(-Z,Math.min(Z,o)),L=Z+.9;
     [ry,rp].forEach((r,i)=>{const o0=off[i];let o1=o0+(Math.abs(r)<.008?0:r)*dt;o1=Math.max(-L,Math.min(L,o1));off[i]=o1;
       const ex=Math.max(0,Math.abs(o1)-Z),spd=ex>0?(1+ex*16)*gyroEdge*(i?.6:1):0,d=(cl(o1)-cl(o0))*k+Math.sign(o1)*spd*dt;
@@ -381,15 +384,17 @@ setInterval(()=>{if(running||!gyroSrc)return;$('graw').textContent='DATOS '+SRCN
 $('calbtn').addEventListener('click',()=>{audioOn();calibrate();});
 $('gyo').addEventListener('change',e=>gyroOn=e.target.checked);
 const lsG=k=>{try{return localStorage.getItem(k);}catch(_){return null;}},lsS=(k,v)=>{try{localStorage.setItem(k,v);}catch(_){}};
-function setGym(v){gyroMode=v;$('gym').value=v;lsS('h64gym',v);recenter();}
+function setGym(v){gyroMode=v;$('gym').value=v;document.querySelectorAll('.edgeonly').forEach(e=>e.style.display=v==='edge'?'':'none');$('bc').style.display=v==='edge'?'':'none';lsS('h64gym2',v);recenter();}
 function setGyz(v){gyroZone=v*Math.PI/180;$('gyz').value=v;lsS('h64gyz2',v);meter();}
 function setGye(v){gyroEdge=v;$('gye').value=v;lsS('h64gye2',v);}
-setGym(lsG('h64gym')||'edge');setGyz(+lsG('h64gyz2')||10);setGye(+lsG('h64gye2')||1.5);
+setGym(lsG('h64gym2')||'cod');setGyz(+lsG('h64gyz2')||10);setGye(+lsG('h64gye2')||1.5);
 $('gym').addEventListener('change',e=>setGym(e.target.value));
+function setGyv(v){gyroV=v;$('gyv').value=v;lsS('h64gyv',v);}setGyv(+lsG('h64gyv')||1);
+$('gyv').addEventListener('input',e=>setGyv(+e.target.value));
 $('gyz').addEventListener('input',e=>setGyz(+e.target.value));
 $('gye').addEventListener('input',e=>setGye(+e.target.value));
-function setGys(v){gyroSens=v;$('gys').value=v;$('gysv').textContent='x'+v.toFixed(1)+' · CON ACELERACIÓN EN GIROS RÁPIDOS';try{localStorage.setItem('h64gys2',v);}catch(_){}}
-try{const g=parseFloat(localStorage.getItem('h64gys2'));if(g>0)setGys(g);else setGys(5);}catch(_){setGys(5);}
+function setGys(v){gyroSens=v;$('gys').value=v;$('gysv').textContent='x'+v.toFixed(1)+'';try{localStorage.setItem('h64gys3',v);}catch(_){}}
+try{const g=parseFloat(localStorage.getItem('h64gys3'));if(g>0)setGys(g);else setGys(5);}catch(_){setGys(5);}
 $('gys').addEventListener('input',e=>setGys(+e.target.value));
 $('gyx').addEventListener('change',e=>gyX=e.target.checked?-1:1);
 $('gyy').addEventListener('change',e=>gyY=e.target.checked?-1:1);

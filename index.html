@@ -89,8 +89,8 @@ canvas.scr{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelat
     <label for="gyo">GIROSCOPIO</label><input id="gyo" type="checkbox" checked>
     <label for="gys">SENS. GIRO</label><input id="gys" type="range" min="1" max="12" step="0.1" value="7"><span style="grid-column:1/-1;color:#6f8399;font-size:8px;margin-top:-6px" id="gysv">x2.8</span>
     <label for="gym">MODO GIRO</label><select id="gym"><option value="wheel" selected>VOLANTE + APUNTAR</option><option value="stick">COMO STICK DE MANDO</option><option value="cod">TIPO COD: SIEMPRE</option><option value="codfire">TIPO COD: SOLO AL DISPARAR</option><option value="edge">CENTRO FIJO + BORDES</option></select>
-    <label for="wsp" class="wheelonly">VELOC. VOLANTE</label><input class="wheelonly" id="wsp" type="range" min="1" max="8" step="0.1" value="4">
-    <label for="wdz" class="wheelonly">ZONA MUERTA VOLANTE</label><input class="wheelonly" id="wdz" type="range" min="2" max="20" step="1" value="6">
+    <label for="wsp" class="wheelonly">VELOC. VOLANTE</label><input class="wheelonly" id="wsp" type="range" min="2" max="14" step="0.1" value="7">
+    <label for="wdz" class="wheelonly">ZONA MUERTA VOLANTE</label><input class="wheelonly" id="wdz" type="range" min="2" max="20" step="1" value="5">
     <label for="winv" class="wheelonly">INVERTIR VOLANTE</label><input class="wheelonly" id="winv" type="checkbox">
     <label for="sdz" class="stickonly">ZONA MUERTA</label><input class="stickonly" id="sdz" type="range" min="1" max="12" step="0.5" value="3">
     <label for="gyz" class="edgeonly">ZONA APUNTADO</label><input class="edgeonly" id="gyz" type="range" min="4" max="30" step="1" value="10">
@@ -377,7 +377,7 @@ function setGrav(x,y,z){const a=ang();let r,u;
 function steerNow(){return grav&&Math.hypot(grav[0],grav[1])>2?Math.atan2(grav[0],grav[1]):null;}
 function wheelTurn(dt){if(gyroMode!=='wheel'||!gyroOn||P.dead)return;const s=steerNow();if(s==null)return;
   let d=s-steer0;d=Math.atan2(Math.sin(d),Math.cos(d));steer=d;
-  const a=Math.abs(d)-wheelDZ;if(a>0){const r=Math.min(1.5,a/(25*Math.PI/180));P.yaw+=Math.sign(d)*Math.pow(r,1.3)*wheelSpd*wheelInv*dt;}
+  const a=Math.abs(d)-wheelDZ;if(a>0){const r=Math.min(1.4,a/(15*Math.PI/180));P.yaw+=Math.sign(d)*Math.pow(r,1.1)*wheelSpd*wheelInv*dt;}
   meter();}
 function startGravSensor(){if(gravSensor||!('GravitySensor' in window))return;try{const s=new GravitySensor({frequency:60,referenceFrame:'screen'});
   s.addEventListener('reading',()=>{gravSensor=s;grav=[s.x,s.y];});s.addEventListener('error',()=>{gravSensor=null;});s.start();}catch(_){}}
@@ -438,8 +438,8 @@ $('jt').addEventListener('change',e=>setJt(e.target.checked));
 $('gyz').addEventListener('input',e=>setGyz(+e.target.value));
 function setSdz(v){stickDZ=v*Math.PI/180;$('sdz').value=v;lsS('h64sdz',v);meter();}setSdz(+lsG('h64sdz')||3);
 $('sdz').addEventListener('input',e=>setSdz(+e.target.value));
-function setWsp(v){wheelSpd=v;$('wsp').value=v;lsS('h64wsp',v);}setWsp(+lsG('h64wsp')||4);$('wsp').addEventListener('input',e=>setWsp(+e.target.value));
-function setWdz(v){wheelDZ=v*Math.PI/180;$('wdz').value=v;lsS('h64wdz',v);}setWdz(+lsG('h64wdz')||6);$('wdz').addEventListener('input',e=>setWdz(+e.target.value));
+function setWsp(v){wheelSpd=v;$('wsp').value=v;lsS('h64wsp2',v);}setWsp(+lsG('h64wsp2')||7);$('wsp').addEventListener('input',e=>setWsp(+e.target.value));
+function setWdz(v){wheelDZ=v*Math.PI/180;$('wdz').value=v;lsS('h64wdz2',v);}setWdz(+lsG('h64wdz2')||5);$('wdz').addEventListener('input',e=>setWdz(+e.target.value));
 function setWinv(v){wheelInv=v?-1:1;$('winv').checked=v;lsS('h64winv',v?'1':'0');}setWinv(lsG('h64winv')==='1');$('winv').addEventListener('change',e=>setWinv(e.target.checked));
 $('gye').addEventListener('input',e=>setGye(+e.target.value));
 function setGys(v){gyroSens=v;$('gys').value=v;$('gysv').textContent='x'+v.toFixed(1)+'';try{localStorage.setItem('h64gys4',v);}catch(_){}}

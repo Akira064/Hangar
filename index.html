@@ -50,7 +50,7 @@ canvas.scr{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelat
   <div id="hr" class="hud">BAJAS<br><span id="kc">0/0</span><br><span id="gtag" style="font-size:9px;color:#9fb4cc">GIRO: ...</span></div>
   <div id="xh"></div>
   <div id="joy"><div id="knob"></div></div>
-  <div id="hint">◀ MOVER<br>INCLINA EL MÓVIL: GIRAR</div>
+  <div id="hint">◀ MOVER<br>MÓVIL COMO VOLANTE: GIRAR</div>
   <div class="btn" id="bf" data-b="fire">FUEGO</div>
   <div class="btn" id="bj" data-b="jump">SALTO</div>
   <div class="btn" id="br" data-b="reload">RECAR</div>
@@ -88,7 +88,10 @@ canvas.scr{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelat
     <label for="blf">FILTRO BILINEAL</label><input id="blf" type="checkbox" checked>
     <label for="gyo">GIROSCOPIO</label><input id="gyo" type="checkbox" checked>
     <label for="gys">SENS. GIRO</label><input id="gys" type="range" min="1" max="12" step="0.1" value="7"><span style="grid-column:1/-1;color:#6f8399;font-size:8px;margin-top:-6px" id="gysv">x2.8</span>
-    <label for="gym">MODO GIRO</label><select id="gym"><option value="stick" selected>COMO STICK DE MANDO</option><option value="cod">TIPO COD: SIEMPRE</option><option value="codfire">TIPO COD: SOLO AL DISPARAR</option><option value="edge">CENTRO FIJO + BORDES</option></select>
+    <label for="gym">MODO GIRO</label><select id="gym"><option value="wheel" selected>VOLANTE + APUNTAR</option><option value="stick">COMO STICK DE MANDO</option><option value="cod">TIPO COD: SIEMPRE</option><option value="codfire">TIPO COD: SOLO AL DISPARAR</option><option value="edge">CENTRO FIJO + BORDES</option></select>
+    <label for="wsp" class="wheelonly">VELOC. VOLANTE</label><input class="wheelonly" id="wsp" type="range" min="1" max="8" step="0.1" value="4">
+    <label for="wdz" class="wheelonly">ZONA MUERTA VOLANTE</label><input class="wheelonly" id="wdz" type="range" min="2" max="20" step="1" value="6">
+    <label for="winv" class="wheelonly">INVERTIR VOLANTE</label><input class="wheelonly" id="winv" type="checkbox">
     <label for="sdz" class="stickonly">ZONA MUERTA</label><input class="stickonly" id="sdz" type="range" min="1" max="12" step="0.5" value="3">
     <label for="gyz" class="edgeonly">ZONA APUNTADO</label><input class="edgeonly" id="gyz" type="range" min="4" max="30" step="1" value="10">
     <label for="gye" class="edgeonly">VELOC. BORDE</label><input class="edgeonly" id="gye" type="range" min="0.3" max="4" step="0.1" value="1.5">
@@ -332,6 +335,7 @@ function feed(src,v,dt){
   if(calib){for(let i=0;i<3;i++)acc[i]+=v[i]*dt;return;}
   if(!running||!gyroOn||P.dead)return;
   const m=curMap(),ry=v[m.ya]*m.ys*gyX,rp=v[m.pa]*m.ps*gyY*(invY?-1:1);
+  if(gyroMode==='wheel'){const dz=x=>Math.abs(x)<.01?0:x,k=gyroSens*.45;sm[0]+=(dz(ry)-sm[0])*.5;sm[1]+=(dz(rp)-sm[1])*.5;P.yaw+=sm[0]*dt*k;P.pitch+=sm[1]*dt*k*gyroV;P.pitch=Math.max(-1.35,Math.min(1.35,P.pitch));return;}
   if(gyroMode==='stick'){const L=.7;off[0]=Math.max(-L,Math.min(L,off[0]+(Math.abs(ry)<.01?0:ry)*dt));off[1]=Math.max(-L,Math.min(L,off[1]+(Math.abs(rp)<.01?0:rp)*dt));meter();return;}
   if(gyroMode!=='edge'){if(gyroMode==='codfire'&&!firing)return;
     const dz=x=>Math.abs(x)<.01?0:x,k=gyroSens*.8;sm[0]+=(dz(ry)-sm[0])*.5;sm[1]+=(dz(rp)-sm[1])*.5;
@@ -346,7 +350,7 @@ function feed(src,v,dt){
   P.pitch=Math.max(-1.35,Math.min(1.35,P.pitch));
 }
 const D2R=Math.PI/180;
-function onMotion(e){const r=e.rotationRate;if(!r||(r.alpha==null&&r.beta==null&&r.gamma==null))return;
+function onMotion(e){const g=e.accelerationIncludingGravity;if(g&&g.x!=null&&!gravSensor)setGrav(g.x,g.y,g.z);const r=e.rotationRate;if(!r||(r.alpha==null&&r.beta==null&&r.gamma==null))return;
   const now=performance.now(),dt=lastM?(now-lastM)/1000:0;lastM=now;feed('motion',[(r.beta||0)*D2R,(r.gamma||0)*D2R,(r.alpha||0)*D2R],dt);}
 let lastM=0;
 let lastO=null,lastOT=0;
@@ -356,6 +360,7 @@ function onOri(e){if(e.beta==null&&e.alpha==null)return;const now=performance.no
   lastO=c;lastOT=now;}
 let gyroSensor=null;
 function startGyro(){
+  startGravSensor();
   if(!gyroListen){gyroListen=true;
     const listen=()=>{addEventListener('devicemotion',onMotion);addEventListener('deviceorientation',onOri);};
     try{if(window.DeviceMotionEvent&&typeof DeviceMotionEvent.requestPermission==='function')DeviceMotionEvent.requestPermission().then(s=>{if(s==='granted')listen();}).catch(()=>{});else listen();}catch(_){listen();}
@@ -366,14 +371,27 @@ function startGyro(){
   setTimeout(()=>{if(!gyroSrc)$('gst').textContent='GIROSCOPIO: '+(!window.isSecureContext?'BLOQUEADO: PÁGINA NO SEGURA':'NO LLEGAN DATOS DEL SENSOR');},1500);
   gyroLabel();
 }
+let grav=null,steer0=0,steer=0,gravSensor=null,wheelSpd=4,wheelDZ=6*Math.PI/180,wheelInv=1;
+function setGrav(x,y,z){const a=ang();let r,u;
+  if(a===90){r=-y;u=x;}else if(a===270){r=y;u=-x;}else if(a===180){r=-x;u=-y;}else{r=x;u=y;}grav=[r,u];}
+function steerNow(){return grav&&Math.hypot(grav[0],grav[1])>2?Math.atan2(grav[0],grav[1]):null;}
+function wheelTurn(dt){if(gyroMode!=='wheel'||!gyroOn||P.dead)return;const s=steerNow();if(s==null)return;
+  let d=s-steer0;d=Math.atan2(Math.sin(d),Math.cos(d));steer=d;
+  const a=Math.abs(d)-wheelDZ;if(a>0){const r=Math.min(1.5,a/(25*Math.PI/180));P.yaw+=Math.sign(d)*Math.pow(r,1.3)*wheelSpd*wheelInv*dt;}
+  meter();}
+function startGravSensor(){if(gravSensor||!('GravitySensor' in window))return;try{const s=new GravitySensor({frequency:60,referenceFrame:'screen'});
+  s.addEventListener('reading',()=>{gravSensor=s;grav=[s.x,s.y];});s.addEventListener('error',()=>{gravSensor=null;});s.start();}catch(_){}}
 function stickTurn(dt){if(gyroMode!=='stick'||!gyroOn||!gyroSrc||P.dead)return;
   [0,1].forEach(i=>{const a=Math.abs(off[i])-stickDZ;if(a<=0)return;const r=Math.min(1.6,a/.28),sp=Math.sign(off[i])*Math.pow(r,1.35)*gyroSens*.7*(i?.45*gyroV:1);
     if(i===0)P.yaw+=sp*dt;else{P.pitch+=sp*dt;P.pitch=Math.max(-1.35,Math.min(1.35,P.pitch));}});}
-function meter(){const g=$('gm');if((gyroMode!=='edge'&&gyroMode!=='stick')||!gyroSrc){g.style.display='none';return;}g.style.display='block';
+function meter(){const g=$('gm');
+  if(gyroMode==='wheel'){if(!grav){g.style.display='none';return;}g.style.display='block';const W=84,S=.7;$('gz').style.width=(W*wheelDZ/S)+'px';$('gz').style.height='40px';
+    $('gd').style.transform=`translate(${-steer/S*W/2}px,0) rotate(${-steer}rad)`;$('gd').style.background=Math.abs(steer)>wheelDZ?'#ff4a3a':'#ffd23a';return;}
+  if((gyroMode!=='edge'&&gyroMode!=='stick')||!gyroSrc){g.style.display='none';return;}g.style.display='block';
   const st=gyroMode==='stick',gyroZone_=st?stickDZ:gyroZone,W=84,H=44,S=st?.45:gyroZone*2.4,zx=W*gyroZone_/S,zy=H*gyroZone_/S;$('gz').style.width=zx+'px';$('gz').style.height=zy+'px';
   const out=Math.abs(off[0])>gyroZone_||Math.abs(off[1])>gyroZone_;
   $('gd').style.transform=`translate(${-off[0]/S*W/2}px,${-off[1]/S*H/2}px)`;$('gd').style.background=out?'#ff4a3a':'#ffd23a';}
-function recenter(){off=[0,0];meter();}
+function recenter(){off=[0,0];const s=steerNow();if(s!=null)steer0=s;steer=0;meter();}
 /* calibración en 2 pasos */
 function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
 async function calibrate(){
@@ -400,10 +418,10 @@ setInterval(()=>{if(running||!gyroSrc)return;$('graw').textContent='DATOS '+SRCN
 $('calbtn').addEventListener('click',()=>{audioOn();calibrate();});
 $('gyo').addEventListener('change',e=>gyroOn=e.target.checked);
 const lsG=k=>{try{return localStorage.getItem(k);}catch(_){return null;}},lsS=(k,v)=>{try{localStorage.setItem(k,v);}catch(_){}};
-function setGym(v){gyroMode=v;$('gym').value=v;document.querySelectorAll('.edgeonly').forEach(e=>e.style.display=v==='edge'?'':'none');document.querySelectorAll('.stickonly').forEach(e=>e.style.display=v==='stick'?'':'none');$('bc').style.display=(v==='edge'||v==='stick')?'':'none';lsS('h64gym3',v);recenter();}
+function setGym(v){gyroMode=v;$('gym').value=v;document.querySelectorAll('.edgeonly').forEach(e=>e.style.display=v==='edge'?'':'none');document.querySelectorAll('.stickonly').forEach(e=>e.style.display=v==='stick'?'':'none');document.querySelectorAll('.wheelonly').forEach(e=>e.style.display=v==='wheel'?'':'none');$('bc').style.display=v!=='cod'&&v!=='codfire'?'':'none';lsS('h64gym4',v);recenter();}
 function setGyz(v){gyroZone=v*Math.PI/180;$('gyz').value=v;lsS('h64gyz2',v);meter();}
 function setGye(v){gyroEdge=v;$('gye').value=v;lsS('h64gye2',v);}
-setGym(lsG('h64gym3')||'stick');setGyz(+lsG('h64gyz2')||10);setGye(+lsG('h64gye2')||1.5);
+setGym(lsG('h64gym4')||'wheel');setGyz(+lsG('h64gyz2')||10);setGye(+lsG('h64gye2')||1.5);
 $('gym').addEventListener('change',e=>setGym(e.target.value));
 function setGyv(v){gyroV=v;$('gyv').value=v;lsS('h64gyv',v);}setGyv(+lsG('h64gyv')||1);
 $('gyv').addEventListener('input',e=>setGyv(+e.target.value));
@@ -420,6 +438,9 @@ $('jt').addEventListener('change',e=>setJt(e.target.checked));
 $('gyz').addEventListener('input',e=>setGyz(+e.target.value));
 function setSdz(v){stickDZ=v*Math.PI/180;$('sdz').value=v;lsS('h64sdz',v);meter();}setSdz(+lsG('h64sdz')||3);
 $('sdz').addEventListener('input',e=>setSdz(+e.target.value));
+function setWsp(v){wheelSpd=v;$('wsp').value=v;lsS('h64wsp',v);}setWsp(+lsG('h64wsp')||4);$('wsp').addEventListener('input',e=>setWsp(+e.target.value));
+function setWdz(v){wheelDZ=v*Math.PI/180;$('wdz').value=v;lsS('h64wdz',v);}setWdz(+lsG('h64wdz')||6);$('wdz').addEventListener('input',e=>setWdz(+e.target.value));
+function setWinv(v){wheelInv=v?-1:1;$('winv').checked=v;lsS('h64winv',v?'1':'0');}setWinv(lsG('h64winv')==='1');$('winv').addEventListener('change',e=>setWinv(e.target.checked));
 $('gye').addEventListener('input',e=>setGye(+e.target.value));
 function setGys(v){gyroSens=v;$('gys').value=v;$('gysv').textContent='x'+v.toFixed(1)+'';try{localStorage.setItem('h64gys4',v);}catch(_){}}
 try{const g=parseFloat(localStorage.getItem('h64gys4'));if(g>0)setGys(g);else setGys(7);}catch(_){setGys(7);}
@@ -460,7 +481,7 @@ function step(now){
   if(keys.KeyW||keys.ArrowUp)mz=-1;if(keys.KeyS||keys.ArrowDown)mz=1;if(keys.KeyA||keys.ArrowLeft)mx=-1;if(keys.KeyD||keys.ArrowRight)mx=1;
   const ml=Math.hypot(mx,mz);if(ml>1){mx/=ml;mz/=ml;}
   if(P.dead){mx=mz=0;}
-  stickTurn(dt);
+  stickTurn(dt);wheelTurn(dt);
   if(turnT>0){const s=Math.min(turnLeft,Math.PI/.22*dt);P.yaw+=s;turnLeft-=s;turnT-=dt;if(turnT<=0||turnLeft<=0){turnT=0;}}
   if(joyTurn&&Math.abs(mx)>.12){const s=Math.sign(mx)*Math.pow((Math.abs(mx)-.12)/.88,1.3);P.yaw-=s*joySpd*dt;mx=0;}
   const sp=7,sy=Math.sin(P.yaw),cy=Math.cos(P.yaw);

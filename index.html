@@ -82,6 +82,8 @@ canvas.scr{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelat
   <div id="msg"></div>
   <button class="go" id="go">JUGAR</button>
   <div class="set">
+    <label for="aa">ASISTENCIA APUNTADO</label><input id="aa" type="checkbox" checked>
+    <label for="aas">FUERZA ASISTENCIA</label><input id="aas" type="range" min="0.2" max="1" step="0.05" value="0.9">
     <label for="sens">SENSIBILIDAD</label><input id="sens" type="range" min="0.3" max="3" step="0.1" value="1.2">
     <label for="inv">INVERTIR Y</label><input id="inv" type="checkbox">
     <label for="res">RESOLUCIÓN</label><select id="res"><option value="240" selected>240p (N64)</option><option value="360">360p</option><option value="540">540p</option></select>
@@ -275,6 +277,24 @@ function explode(b){
 }
 function hurt(n){if(P.dead)return;P.hp=Math.max(0,P.hp-n);$('dmg').style.opacity=.5;tone(180,70,.25,.2,'sawtooth');if(P.hp<=0){P.dead=true;setTimeout(()=>endGame('HAS MUERTO'),900);}}
 function startReload(){if(P.reload>0||P.shells===8||P.dead)return;P.reload=1.1;noise(.08,5000,.25);setTimeout(()=>noise(.1,3000,.3),500);}
+/* asistencia de apuntado rotacional: compensa el giro que provoca tu movimiento respecto al enemigo que tienes en la mira */
+let assistOn=true,assistStr=.9,aT=null,aYaw=0,aPit=0;
+const wrapA=a=>Math.atan2(Math.sin(a),Math.cos(a));
+const aRay=new R.Raycaster();
+function aimAssist(dt){
+  if(!assistOn||P.dead){aT=null;return;}
+  const ex=P.x,ey=P.y+1.6,ez=P.z;let best=null,bA=.26,bY=0,bP=0;
+  for(const e of enemies){if(e.dead)continue;const p=e.s.position,dx=p.x-ex,dz=p.z-ez,dy=p.y+1.1-ey,hd=Math.hypot(dx,dz);
+    if(hd>40||hd<.8)continue;const yt=Math.atan2(-dx,-dz),pt=Math.atan2(dy,hd),dyw=wrapA(yt-P.yaw),dp=pt-P.pitch,a=Math.hypot(dyw,dp*.8);
+    if(a<bA){bA=a;best=e;bY=yt;bP=pt;}}
+  if(best){const p=best.s.position;tmpV.set(p.x-ex,p.y+1.1-ey,p.z-ez);const d=tmpV.length();aRay.set(camera.position.clone().set(ex,ey,ez),tmpV.normalize());aRay.far=d-.5;
+    if(aRay.intersectObjects(solid,false).length)best=null;}
+  if(best&&best===aT){
+    P.yaw+=wrapA(bY-aYaw)*assistStr;P.pitch+=(bP-aPit)*assistStr;
+    const pull=Math.min(1,dt*2.2)*.35*assistStr*(firing?1.4:1);P.yaw+=wrapA(bY-P.yaw)*pull;P.pitch+=(bP-P.pitch)*pull*.6;
+    P.pitch=Math.max(-1.35,Math.min(1.35,P.pitch));}
+  aT=best;aYaw=bY;aPit=bP;
+}
 function quickTurn(){if(turnT>0||P.dead)return;turnT=.22;turnLeft=Math.PI;noise(.15,900,.15);}
 function jump(){if(P.ground&&!P.dead){P.vy=7;P.ground=false;}}
 
@@ -488,6 +508,9 @@ function reset(){spawnLevel();Object.assign(P,{x:0,y:0,z:27,vy:0,yaw:0,pitch:0,h
 $('go').addEventListener('click',()=>{audioOn();startGyro();recenter();if(P.dead||won)reset();ov.classList.add('hide');running=true;last=performance.now();
   try{const d=document.documentElement;const p=d.requestFullscreen&&d.requestFullscreen();if(p&&p.then)p.then(()=>{try{screen.orientation.lock('landscape').catch(()=>{});}catch(_){}}).catch(()=>{});}catch(_){}});
 $('sens').addEventListener('input',e=>sens=+e.target.value);
+{const g=k=>{try{return localStorage.getItem(k);}catch(_){return null;}},s=(k,v)=>{try{localStorage.setItem(k,v);}catch(_){}};
+ const sa=v=>{assistOn=v;$('aa').checked=v;s('h64aa',v?'1':'0');},ss=v=>{assistStr=v;$('aas').value=v;s('h64aas',v);};
+ sa(g('h64aa')!=='0');ss(+g('h64aas')||.9);$('aa').addEventListener('change',e=>sa(e.target.checked));$('aas').addEventListener('input',e=>ss(+e.target.value));}
 $('inv').addEventListener('change',e=>invY=e.target.checked);
 $('res').addEventListener('change',e=>{resH=+e.target.value;resize();});
 $('blf').addEventListener('change',e=>setFilter(e.target.checked));
@@ -518,6 +541,7 @@ function step(now){
   if(P.ground&&P.y<gr+.46&&P.y>gr)P.y=gr;
   const moving=ml>.1&&P.ground;
   if(moving)P.bob+=dt*ml*9;
+  aimAssist(dt);
   // disparo
   P.cool=Math.max(0,P.cool-dt);P.flash=Math.max(0,P.flash-dt);P.recoil=Math.max(0,P.recoil-dt*4);
   if(P.reload>0){P.reload-=dt;if(P.reload<=0){P.reload=0;P.shells=8;}}

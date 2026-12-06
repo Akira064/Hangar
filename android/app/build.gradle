@@ -1,0 +1,39 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.akira064.hangar64'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.akira064.hangar64'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    // Clave fija para que las nuevas versiones del APK se instalen encima sin desinstalar
+    signingConfigs {
+        fija {
+            storeFile file('hangar64.keystore')
+            storePassword 'hangar64'
+            keyAlias 'hangar64'
+            keyPassword 'hangar64'
+        }
+    }
+
+    buildTypes {
+        debug { signingConfig signingConfigs.fija }
+        release {
+            signingConfig signingConfigs.fija
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

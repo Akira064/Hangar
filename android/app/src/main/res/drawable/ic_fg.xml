@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bidón rojo con franja de peligro, pixelado -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#B3241A" android:pathData="M38,30h32v48h-32z" />
+    <path android:fillColor="#5A0E08" android:pathData="M38,36h32v3h-32zM38,69h32v3h-32z" />
+    <path android:fillColor="#FFD23A" android:pathData="M38,46h32v12h-32z" />
+    <path android:fillColor="#141414" android:pathData="M42,58l4,-12h4l-4,12zM54,58l4,-12h4l-4,12zM66,58l4,-12v12z" />
+    <path android:fillColor="#E85A40" android:pathData="M40,30h4v48h-4z" />
+    <path android:fillColor="#8A1A12" android:pathData="M38,26h32v4h-32z" />
+</vector>

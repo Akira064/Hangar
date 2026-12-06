@@ -101,6 +101,7 @@ canvas.scr{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelat
     <label for="jt">JOYSTICK GIRA (N64)</label><input id="jt" type="checkbox" checked>
     <label for="js">VELOC. GIRO JOYSTICK</label><input id="js" type="range" min="1.5" max="8" step="0.1" value="4.2">
     <label for="gyv">SENS. VERTICAL</label><input id="gyv" type="range" min="0.3" max="2" step="0.05" value="1">
+    <label for="wo">GIRO SEGÚN GRAVEDAD</label><input id="wo" type="checkbox" checked>
     <label for="gyx">INVERTIR GIRO X</label><input id="gyx" type="checkbox">
     <label for="gyy">INVERTIR GIRO Y</label><input id="gyy" type="checkbox">
     <span style="grid-column:1/-1;color:#9fb4cc;line-height:1.8" id="gst">GIROSCOPIO: SIN COMPROBAR</span>
@@ -334,7 +335,9 @@ function feed(src,v,dt){
   raw=v;
   if(calib){for(let i=0;i<3;i++)acc[i]+=v[i]*dt;return;}
   if(!running||!gyroOn||P.dead)return;
-  const m=curMap(),ry=v[m.ya]*m.ys*gyX,rp=v[m.pa]*m.ps*gyY*(invY?-1:1);
+  let ry,rp;const w=worldRates(src,v);
+  if(w&&worldOn){ry=w[0]*gyX;rp=w[1]*gyY*(invY?-1:1);}
+  else{const m=curMap();ry=v[m.ya]*m.ys*gyX;rp=v[m.pa]*m.ps*gyY*(invY?-1:1);}
   if(gyroMode==='wheel'){const dz=x=>Math.abs(x)<.01?0:x,k=gyroSens*1.1,ac=x=>1+.8*Math.min(Math.abs(x),3);sm[0]+=(dz(ry)-sm[0])*.7;sm[1]+=(dz(rp)-sm[1])*.7;P.yaw+=sm[0]*dt*k*ac(sm[0]);P.pitch+=sm[1]*dt*k*gyroV*ac(sm[1])*.8;P.pitch=Math.max(-1.35,Math.min(1.35,P.pitch));return;}
   if(gyroMode==='stick'){const L=.7;off[0]=Math.max(-L,Math.min(L,off[0]+(Math.abs(ry)<.01?0:ry)*dt));off[1]=Math.max(-L,Math.min(L,off[1]+(Math.abs(rp)<.01?0:rp)*dt));meter();return;}
   if(gyroMode!=='edge'){if(gyroMode==='codfire'&&!firing)return;
@@ -372,15 +375,22 @@ function startGyro(){
   gyroLabel();
 }
 let grav=null,steer0=0,steer=0,gravSensor=null,wheelSpd=4,wheelDZ=6*Math.PI/180,wheelInv=1;
-function setGrav(x,y,z){const a=ang();let r,u;
-  if(a===90){r=-y;u=x;}else if(a===270){r=y;u=-x;}else if(a===180){r=-x;u=-y;}else{r=x;u=y;}grav=[r,u];}
+let worldOn=true;
+/* giro real alrededor de la vertical (gravedad) y de la horizontal de la pantalla */
+function worldRates(src,v){if(!grav||src==='ori')return null;const gl=Math.hypot(grav[0],grav[1],grav[2]);if(gl<4)return null;
+  const w=src==='sensor'?v:toScreen(v[0],v[1],v[2]);const up=grav.map(c=>c/gl);
+  const yaw=w[0]*up[0]+w[1]*up[1]+w[2]*up[2];
+  let rx=[1-up[0]*up[0],-up[0]*up[1],-up[0]*up[2]];const rl=Math.hypot(...rx);if(rl<.2)return[yaw,0];rx=rx.map(c=>c/rl);
+  return[yaw,w[0]*rx[0]+w[1]*rx[1]+w[2]*rx[2]];}
+function toScreen(x,y,z){const a=ang();if(a===90)return[-y,x,z];if(a===270)return[y,-x,z];if(a===180)return[-x,-y,z];return[x,y,z];}
+function setGrav(x,y,z){grav=toScreen(x,y,z||0);}
 function steerNow(){return grav&&Math.hypot(grav[0],grav[1])>2?Math.atan2(grav[0],grav[1]):null;}
 function wheelTurn(dt){if(gyroMode!=='wheel'||!gyroOn||P.dead)return;const s=steerNow();if(s==null)return;
   let d=s-steer0;d=Math.atan2(Math.sin(d),Math.cos(d));steer=d;
   const a=Math.abs(d)-wheelDZ;if(a>0){const r=Math.min(1.4,a/(15*Math.PI/180));P.yaw+=Math.sign(d)*Math.pow(r,1.1)*wheelSpd*wheelInv*dt;}
   meter();}
 function startGravSensor(){if(gravSensor||!('GravitySensor' in window))return;try{const s=new GravitySensor({frequency:60,referenceFrame:'screen'});
-  s.addEventListener('reading',()=>{gravSensor=s;grav=[s.x,s.y];});s.addEventListener('error',()=>{gravSensor=null;});s.start();}catch(_){}}
+  s.addEventListener('reading',()=>{gravSensor=s;grav=[s.x,s.y,s.z];});s.addEventListener('error',()=>{gravSensor=null;});s.start();}catch(_){}}
 function stickTurn(dt){if(gyroMode!=='stick'||!gyroOn||!gyroSrc||P.dead)return;
   [0,1].forEach(i=>{const a=Math.abs(off[i])-stickDZ;if(a<=0)return;const r=Math.min(1.6,a/.28),sp=Math.sign(off[i])*Math.pow(r,1.35)*gyroSens*.7*(i?.45*gyroV:1);
     if(i===0)P.yaw+=sp*dt;else{P.pitch+=sp*dt;P.pitch=Math.max(-1.35,Math.min(1.35,P.pitch));}});}
@@ -423,6 +433,7 @@ function setGyz(v){gyroZone=v*Math.PI/180;$('gyz').value=v;lsS('h64gyz2',v);mete
 function setGye(v){gyroEdge=v;$('gye').value=v;lsS('h64gye2',v);}
 setGym(lsG('h64gym4')||'wheel');setGyz(+lsG('h64gyz2')||10);setGye(+lsG('h64gye2')||1.5);
 $('gym').addEventListener('change',e=>setGym(e.target.value));
+function setWo(v){worldOn=v;$('wo').checked=v;lsS('h64wo',v?'1':'0');}setWo(lsG('h64wo')!=='0');$('wo').addEventListener('change',e=>setWo(e.target.checked));
 function setGyv(v){gyroV=v;$('gyv').value=v;lsS('h64gyv',v);}setGyv(+lsG('h64gyv')||1);
 $('gyv').addEventListener('input',e=>setGyv(+e.target.value));
 function setRs(v){retSoft=v;$('rs').checked=v;lsS('h64rs',v?'1':'0');}setRs(lsG('h64rs')!=='0');

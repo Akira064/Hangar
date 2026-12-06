@@ -91,6 +91,8 @@ canvas.scr{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelat
     <label for="gym">MODO GIRO</label><select id="gym"><option value="cod" selected>TIPO COD: SIEMPRE</option><option value="codfire">TIPO COD: SOLO AL DISPARAR</option><option value="edge">CENTRO FIJO + BORDES</option></select>
     <label for="gyz" class="edgeonly">ZONA APUNTADO</label><input class="edgeonly" id="gyz" type="range" min="4" max="30" step="1" value="10">
     <label for="gye" class="edgeonly">VELOC. BORDE</label><input class="edgeonly" id="gye" type="range" min="0.3" max="4" step="0.1" value="1.5">
+    <label for="rs">RETORNO SUAVE</label><input id="rs" type="checkbox" checked>
+    <label for="rf">FUERZA RETORNO</label><input id="rf" type="range" min="0" max="0.8" step="0.05" value="0.2">
     <label for="gya">ACEL. HORIZONTAL</label><input id="gya" type="range" min="0" max="3" step="0.1" value="1.2">
     <label for="jt">JOYSTICK GIRA (N64)</label><input id="jt" type="checkbox">
     <label for="gyv">SENS. VERTICAL</label><input id="gyv" type="range" min="0.3" max="2" step="0.05" value="1">
@@ -309,7 +311,7 @@ function tEnd(ev){for(const t of ev.changedTouches){const s=tch[t.identifier];if
 ui.addEventListener('touchend',tEnd,{passive:false});ui.addEventListener('touchcancel',tEnd,{passive:false});
 
 /* ---------- giroscopio: fuentes unificadas + calibración ---------- */
-let sm=[0,0],gyroAcc=1.2,joyTurn=false,turnT=0,turnLeft=0,gyroV=1,gyroMode='cod',gyroZone=12*Math.PI/180,gyroEdge=1,off=[0,0];
+let retSoft=true,retF=.2,sm=[0,0],gyroAcc=1.2,joyTurn=false,turnT=0,turnLeft=0,gyroV=1,gyroMode='cod',gyroZone=12*Math.PI/180,gyroEdge=1,off=[0,0];
 let gyroOn=true,gyroSens=5,gyX=1,gyY=1,gyroSrc='',gyroListen=false,raw=[0,0,0],acc=[0,0,0],calib=false,cal=null;
 try{cal=JSON.parse(localStorage.getItem('h64cal')||'null');}catch(_){}
 const RANK={ori:1,motion:2,sensor:3},SRCN={ori:'ORIENTACIÓN',motion:'MOVIMIENTO',sensor:'SENSOR'};
@@ -330,7 +332,9 @@ function feed(src,v,dt){
   const m=curMap(),ry=v[m.ya]*m.ys*gyX,rp=v[m.pa]*m.ps*gyY*(invY?-1:1);
   if(gyroMode!=='edge'){if(gyroMode==='codfire'&&!firing)return;
     const dz=x=>Math.abs(x)<.01?0:x,k=gyroSens*.8;sm[0]+=(dz(ry)-sm[0])*.5;sm[1]+=(dz(rp)-sm[1])*.5;
-    P.yaw+=sm[0]*dt*k*(1+gyroAcc*Math.min(Math.abs(sm[0]),4));P.pitch+=sm[1]*dt*k*gyroV;}
+    const o0=off[0];off[0]+=(Math.abs(ry)<.01?0:ry)*dt;off[0]*=1-.15*dt;off[1]=0;
+    const back=retSoft&&Math.abs(o0)>.04&&Math.abs(off[0])<Math.abs(o0);
+    P.yaw+=sm[0]*dt*k*(1+gyroAcc*Math.min(Math.abs(sm[0]),4))*(back?retF:1);P.pitch+=sm[1]*dt*k*gyroV;}
   else{const Z=gyroZone,k=gyroSens*.85,cl=o=>Math.max(-Z,Math.min(Z,o)),L=Z+.9;
     [ry,rp].forEach((r,i)=>{const o0=off[i];let o1=o0+(Math.abs(r)<.008?0:r)*dt;o1=Math.max(-L,Math.min(L,o1));off[i]=o1;
       const ex=Math.max(0,Math.abs(o1)-Z),spd=ex>0?(1+ex*16)*gyroEdge*(i?.6:1):0,d=(cl(o1)-cl(o0))*k+Math.sign(o1)*spd*dt;
@@ -397,6 +401,10 @@ setGym(lsG('h64gym2')||'cod');setGyz(+lsG('h64gyz2')||10);setGye(+lsG('h64gye2')
 $('gym').addEventListener('change',e=>setGym(e.target.value));
 function setGyv(v){gyroV=v;$('gyv').value=v;lsS('h64gyv',v);}setGyv(+lsG('h64gyv')||1);
 $('gyv').addEventListener('input',e=>setGyv(+e.target.value));
+function setRs(v){retSoft=v;$('rs').checked=v;lsS('h64rs',v?'1':'0');}setRs(lsG('h64rs')!=='0');
+$('rs').addEventListener('change',e=>setRs(e.target.checked));
+function setRf(v){retF=v;$('rf').value=v;lsS('h64rf',v);}setRf(lsG('h64rf')!=null?+lsG('h64rf'):.2);
+$('rf').addEventListener('input',e=>setRf(+e.target.value));
 function setGya(v){gyroAcc=v;$('gya').value=v;lsS('h64gya',v);}setGya(lsG('h64gya')!=null?+lsG('h64gya'):1.2);
 $('gya').addEventListener('input',e=>setGya(+e.target.value));
 function setJt(v){joyTurn=v;$('jt').checked=v;lsS('h64jt',v?'1':'0');}setJt(lsG('h64jt')==='1');

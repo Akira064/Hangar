@@ -79,7 +79,7 @@ canvas.scr{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelat
     <label for="res">RESOLUCIÓN</label><select id="res"><option value="240" selected>240p (N64)</option><option value="360">360p</option><option value="540">540p</option></select>
     <label for="blf">FILTRO BILINEAL</label><input id="blf" type="checkbox" checked>
     <label for="gyo">GIROSCOPIO</label><input id="gyo" type="checkbox" checked>
-    <label for="gys">SENS. GIRO</label><input id="gys" type="range" min="0.3" max="3" step="0.1" value="1.3">
+    <label for="gys">SENS. GIRO</label><input id="gys" type="range" min="0.5" max="6" step="0.1" value="2.8"><span style="grid-column:1/-1;color:#6f8399;font-size:8px;margin-top:-6px" id="gysv">x2.8</span>
     <label for="gyx">INVERTIR GIRO X</label><input id="gyx" type="checkbox">
     <label for="gyy">INVERTIR GIRO Y</label><input id="gyy" type="checkbox">
     <span style="grid-column:1/-1;color:#9fb4cc;line-height:1.8" id="gst">GIROSCOPIO: SIN COMPROBAR</span>
@@ -292,7 +292,7 @@ function tEnd(ev){for(const t of ev.changedTouches){const s=tch[t.identifier];if
 ui.addEventListener('touchend',tEnd,{passive:false});ui.addEventListener('touchcancel',tEnd,{passive:false});
 
 /* ---------- giroscopio: fuentes unificadas + calibración ---------- */
-let gyroOn=true,gyroSens=1.3,gyX=1,gyY=1,gyroSrc='',gyroListen=false,raw=[0,0,0],acc=[0,0,0],calib=false,cal=null;
+let gyroOn=true,gyroSens=2.8,gyX=1,gyY=1,gyroSrc='',gyroListen=false,raw=[0,0,0],acc=[0,0,0],calib=false,cal=null;
 try{cal=JSON.parse(localStorage.getItem('h64cal')||'null');}catch(_){}
 const RANK={ori:1,motion:2,sensor:3},SRCN={ori:'ORIENTACIÓN',motion:'MOVIMIENTO',sensor:'SENSOR'};
 function ang(){const a=(screen.orientation&&typeof screen.orientation.angle==='number')?screen.orientation.angle:(+window.orientation||0);return((a%360)+360)%360;}
@@ -309,7 +309,7 @@ function feed(src,v,dt){
   raw=v;
   if(calib){for(let i=0;i<3;i++)acc[i]+=v[i]*dt;return;}
   if(!running||!gyroOn||P.dead)return;
-  const m=curMap(),dz=x=>Math.abs(x)<.012?0:x;
+  const m=curMap(),dz=x=>Math.abs(x)<.012?0:x*(1+.5*Math.min(Math.abs(x),3));
   P.yaw+=dz(v[m.ya])*m.ys*dt*gyroSens*gyX;
   P.pitch+=dz(v[m.pa])*m.ps*dt*gyroSens*gyY*(invY?-1:1);
   P.pitch=Math.max(-1.35,Math.min(1.35,P.pitch));
@@ -359,7 +359,9 @@ async function calibrate(){
 setInterval(()=>{if(running||!gyroSrc)return;$('graw').textContent='DATOS '+SRCN[gyroSrc]+': X '+raw[0].toFixed(2)+'  Y '+raw[1].toFixed(2)+'  Z '+raw[2].toFixed(2);},200);
 $('calbtn').addEventListener('click',()=>{audioOn();calibrate();});
 $('gyo').addEventListener('change',e=>gyroOn=e.target.checked);
-$('gys').addEventListener('input',e=>gyroSens=+e.target.value);
+function setGys(v){gyroSens=v;$('gys').value=v;$('gysv').textContent='x'+v.toFixed(1)+' · CON ACELERACIÓN EN GIROS RÁPIDOS';try{localStorage.setItem('h64gys',v);}catch(_){}}
+try{const g=parseFloat(localStorage.getItem('h64gys'));if(g>0)setGys(g);else setGys(2.8);}catch(_){setGys(2.8);}
+$('gys').addEventListener('input',e=>setGys(+e.target.value));
 $('gyx').addEventListener('change',e=>gyX=e.target.checked?-1:1);
 $('gyy').addEventListener('change',e=>gyY=e.target.checked?-1:1);
 

@@ -30,6 +30,7 @@ canvas.scr{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelat
 #bj{width:66px;height:66px;right:calc(138px + env(safe-area-inset-right));bottom:calc(22px + env(safe-area-inset-bottom))}
 #br{width:54px;height:54px;right:calc(44px + env(safe-area-inset-right));bottom:calc(146px + env(safe-area-inset-bottom));font-size:9px}
 #bp{width:44px;height:44px;top:calc(8px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));border-radius:8px;font-size:14px}
+#bt{width:58px;height:58px;right:calc(150px + env(safe-area-inset-right));bottom:calc(112px + env(safe-area-inset-bottom));font-size:10px}
 #bc{width:64px;height:40px;border-radius:8px;font-size:8px;top:calc(72px + env(safe-area-inset-top));left:calc(14px + env(safe-area-inset-left))}
 #gm{position:absolute;left:50%;top:calc(12px + env(safe-area-inset-top));width:84px;height:44px;margin-left:-42px;border:2px solid rgba(255,255,255,.25);pointer-events:none;display:none}
 #gz{position:absolute;left:50%;top:50%;border:1px dashed rgba(255,210,58,.6);transform:translate(-50%,-50%)}
@@ -55,6 +56,7 @@ canvas.scr{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelat
   <div class="btn" id="br" data-b="reload">RECAR</div>
   <div class="btn" id="bp" data-b="pause">II</div>
   <div class="btn" id="bc" data-b="center">CENTRO</div>
+  <div class="btn" id="bt" data-b="turn">180°</div>
   <div id="gm"><div id="gz"></div><div id="gd"></div></div>
 </div>
 
@@ -85,10 +87,12 @@ canvas.scr{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelat
     <label for="res">RESOLUCIÓN</label><select id="res"><option value="240" selected>240p (N64)</option><option value="360">360p</option><option value="540">540p</option></select>
     <label for="blf">FILTRO BILINEAL</label><input id="blf" type="checkbox" checked>
     <label for="gyo">GIROSCOPIO</label><input id="gyo" type="checkbox" checked>
-    <label for="gys">SENS. GIRO</label><input id="gys" type="range" min="1" max="10" step="0.1" value="5"><span style="grid-column:1/-1;color:#6f8399;font-size:8px;margin-top:-6px" id="gysv">x2.8</span>
+    <label for="gys">SENS. GIRO</label><input id="gys" type="range" min="1" max="12" step="0.1" value="7"><span style="grid-column:1/-1;color:#6f8399;font-size:8px;margin-top:-6px" id="gysv">x2.8</span>
     <label for="gym">MODO GIRO</label><select id="gym"><option value="cod" selected>TIPO COD: SIEMPRE</option><option value="codfire">TIPO COD: SOLO AL DISPARAR</option><option value="edge">CENTRO FIJO + BORDES</option></select>
     <label for="gyz" class="edgeonly">ZONA APUNTADO</label><input class="edgeonly" id="gyz" type="range" min="4" max="30" step="1" value="10">
     <label for="gye" class="edgeonly">VELOC. BORDE</label><input class="edgeonly" id="gye" type="range" min="0.3" max="4" step="0.1" value="1.5">
+    <label for="gya">ACEL. HORIZONTAL</label><input id="gya" type="range" min="0" max="3" step="0.1" value="1.2">
+    <label for="jt">JOYSTICK GIRA (N64)</label><input id="jt" type="checkbox">
     <label for="gyv">SENS. VERTICAL</label><input id="gyv" type="range" min="0.3" max="2" step="0.05" value="1">
     <label for="gyx">INVERTIR GIRO X</label><input id="gyx" type="checkbox">
     <label for="gyy">INVERTIR GIRO Y</label><input id="gyy" type="checkbox">
@@ -259,6 +263,7 @@ function explode(b){
 }
 function hurt(n){if(P.dead)return;P.hp=Math.max(0,P.hp-n);$('dmg').style.opacity=.5;tone(180,70,.25,.2,'sawtooth');if(P.hp<=0){P.dead=true;setTimeout(()=>endGame('HAS MUERTO'),900);}}
 function startReload(){if(P.reload>0||P.shells===8||P.dead)return;P.reload=1.1;noise(.08,5000,.25);setTimeout(()=>noise(.1,3000,.3),500);}
+function quickTurn(){if(turnT>0||P.dead)return;turnT=.22;turnLeft=Math.PI;noise(.15,900,.15);}
 function jump(){if(P.ground&&!P.dead){P.vy=7;P.ground=false;}}
 
 /* ---------- arma (dibujada a baja resolución) ---------- */
@@ -284,6 +289,7 @@ function btnDown(b,on){const el=document.querySelector(`[data-b="${b}"]`);if(el)
 ui.addEventListener('touchstart',ev=>{ev.preventDefault();audioOn();for(const t of ev.changedTouches){
   const bt=t.target.closest&&t.target.closest('.btn');const b=bt&&bt.dataset.b;
   if(b==='pause'){pause();continue;}
+  if(b==='turn'){quickTurn();btnDown('turn',true);tch[t.identifier]={k:'btn',b};continue;}
   if(b==='center'){recenter();btnDown('center',true);tch[t.identifier]={k:'btn',b};continue;}
   if(b==='jump'){jump();btnDown('jump',true);tch[t.identifier]={k:'btn',b};continue;}
   if(b==='reload'){startReload();btnDown('reload',true);tch[t.identifier]={k:'btn',b};continue;}
@@ -303,7 +309,7 @@ function tEnd(ev){for(const t of ev.changedTouches){const s=tch[t.identifier];if
 ui.addEventListener('touchend',tEnd,{passive:false});ui.addEventListener('touchcancel',tEnd,{passive:false});
 
 /* ---------- giroscopio: fuentes unificadas + calibración ---------- */
-let sm=[0,0],gyroV=1,gyroMode='cod',gyroZone=12*Math.PI/180,gyroEdge=1,off=[0,0];
+let sm=[0,0],gyroAcc=1.2,joyTurn=false,turnT=0,turnLeft=0,gyroV=1,gyroMode='cod',gyroZone=12*Math.PI/180,gyroEdge=1,off=[0,0];
 let gyroOn=true,gyroSens=5,gyX=1,gyY=1,gyroSrc='',gyroListen=false,raw=[0,0,0],acc=[0,0,0],calib=false,cal=null;
 try{cal=JSON.parse(localStorage.getItem('h64cal')||'null');}catch(_){}
 const RANK={ori:1,motion:2,sensor:3},SRCN={ori:'ORIENTACIÓN',motion:'MOVIMIENTO',sensor:'SENSOR'};
@@ -324,7 +330,7 @@ function feed(src,v,dt){
   const m=curMap(),ry=v[m.ya]*m.ys*gyX,rp=v[m.pa]*m.ps*gyY*(invY?-1:1);
   if(gyroMode!=='edge'){if(gyroMode==='codfire'&&!firing)return;
     const dz=x=>Math.abs(x)<.01?0:x,k=gyroSens*.8;sm[0]+=(dz(ry)-sm[0])*.5;sm[1]+=(dz(rp)-sm[1])*.5;
-    P.yaw+=sm[0]*dt*k;P.pitch+=sm[1]*dt*k*gyroV;}
+    P.yaw+=sm[0]*dt*k*(1+gyroAcc*Math.min(Math.abs(sm[0]),4));P.pitch+=sm[1]*dt*k*gyroV;}
   else{const Z=gyroZone,k=gyroSens*.85,cl=o=>Math.max(-Z,Math.min(Z,o)),L=Z+.9;
     [ry,rp].forEach((r,i)=>{const o0=off[i];let o1=o0+(Math.abs(r)<.008?0:r)*dt;o1=Math.max(-L,Math.min(L,o1));off[i]=o1;
       const ex=Math.max(0,Math.abs(o1)-Z),spd=ex>0?(1+ex*16)*gyroEdge*(i?.6:1):0,d=(cl(o1)-cl(o0))*k+Math.sign(o1)*spd*dt;
@@ -391,10 +397,14 @@ setGym(lsG('h64gym2')||'cod');setGyz(+lsG('h64gyz2')||10);setGye(+lsG('h64gye2')
 $('gym').addEventListener('change',e=>setGym(e.target.value));
 function setGyv(v){gyroV=v;$('gyv').value=v;lsS('h64gyv',v);}setGyv(+lsG('h64gyv')||1);
 $('gyv').addEventListener('input',e=>setGyv(+e.target.value));
+function setGya(v){gyroAcc=v;$('gya').value=v;lsS('h64gya',v);}setGya(lsG('h64gya')!=null?+lsG('h64gya'):1.2);
+$('gya').addEventListener('input',e=>setGya(+e.target.value));
+function setJt(v){joyTurn=v;$('jt').checked=v;lsS('h64jt',v?'1':'0');}setJt(lsG('h64jt')==='1');
+$('jt').addEventListener('change',e=>setJt(e.target.checked));
 $('gyz').addEventListener('input',e=>setGyz(+e.target.value));
 $('gye').addEventListener('input',e=>setGye(+e.target.value));
-function setGys(v){gyroSens=v;$('gys').value=v;$('gysv').textContent='x'+v.toFixed(1)+'';try{localStorage.setItem('h64gys3',v);}catch(_){}}
-try{const g=parseFloat(localStorage.getItem('h64gys3'));if(g>0)setGys(g);else setGys(5);}catch(_){setGys(5);}
+function setGys(v){gyroSens=v;$('gys').value=v;$('gysv').textContent='x'+v.toFixed(1)+'';try{localStorage.setItem('h64gys4',v);}catch(_){}}
+try{const g=parseFloat(localStorage.getItem('h64gys4'));if(g>0)setGys(g);else setGys(7);}catch(_){setGys(7);}
 $('gys').addEventListener('input',e=>setGys(+e.target.value));
 $('gyx').addEventListener('change',e=>gyX=e.target.checked?-1:1);
 $('gyy').addEventListener('change',e=>gyY=e.target.checked?-1:1);
@@ -403,7 +413,7 @@ $('gyy').addEventListener('change',e=>gyY=e.target.checked?-1:1);
 addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space')jump();if(e.code==='KeyR')startReload();if(e.code==='Escape')pause();});
 addEventListener('keyup',e=>{keys[e.code]=false;});
 let mDown=false,mLast=null;
-ui.addEventListener('mousedown',e=>{if(e.target.closest('.btn')){const b=e.target.closest('.btn').dataset.b;if(b==='pause')pause();if(b==='center')recenter();if(b==='jump')jump();if(b==='reload')startReload();if(b==='fire')firing=true;return;}audioOn();mDown=true;mLast=[e.clientX,e.clientY];firing=true;try{const p=ui.requestPointerLock&&ui.requestPointerLock();if(p&&p.catch)p.catch(()=>{});}catch(_){}});
+ui.addEventListener('mousedown',e=>{if(e.target.closest('.btn')){const b=e.target.closest('.btn').dataset.b;if(b==='pause')pause();if(b==='center')recenter();if(b==='turn')quickTurn();if(b==='jump')jump();if(b==='reload')startReload();if(b==='fire')firing=true;return;}audioOn();mDown=true;mLast=[e.clientX,e.clientY];firing=true;try{const p=ui.requestPointerLock&&ui.requestPointerLock();if(p&&p.catch)p.catch(()=>{});}catch(_){}});
 addEventListener('mouseup',()=>{mDown=false;firing=false;});
 addEventListener('mousemove',e=>{if(!running)return;if(document.pointerLockElement===ui)look(e.movementX,e.movementY);else if(mDown&&mLast){look(e.clientX-mLast[0],e.clientY-mLast[1]);mLast=[e.clientX,e.clientY];}});
 
@@ -432,6 +442,8 @@ function step(now){
   if(keys.KeyW||keys.ArrowUp)mz=-1;if(keys.KeyS||keys.ArrowDown)mz=1;if(keys.KeyA||keys.ArrowLeft)mx=-1;if(keys.KeyD||keys.ArrowRight)mx=1;
   const ml=Math.hypot(mx,mz);if(ml>1){mx/=ml;mz/=ml;}
   if(P.dead){mx=mz=0;}
+  if(turnT>0){const s=Math.min(turnLeft,Math.PI/.22*dt);P.yaw+=s;turnLeft-=s;turnT-=dt;if(turnT<=0||turnLeft<=0){turnT=0;}}
+  if(joyTurn&&Math.abs(mx)>.15){const s=Math.sign(mx)*Math.pow((Math.abs(mx)-.15)/.85,1.4);P.yaw-=s*3.2*dt;mx*=.35;}
   const sp=7,sy=Math.sin(P.yaw),cy=Math.cos(P.yaw);
   const vx=(mx*cy+mz*sy)*sp,vz=(-mx*sy+mz*cy)*sp;
   const nx=P.x+vx*dt;if(!blocked(nx,P.z,P.y))P.x=nx;

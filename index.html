@@ -83,6 +83,9 @@ canvas.scr{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelat
     <label for="gyx">INVERTIR GIRO X</label><input id="gyx" type="checkbox">
     <label for="gyy">INVERTIR GIRO Y</label><input id="gyy" type="checkbox">
     <span style="grid-column:1/-1;color:#9fb4cc;line-height:1.8" id="gst">GIROSCOPIO: SIN COMPROBAR</span>
+    <button class="go" id="calbtn" style="grid-column:1/-1;font-size:11px;padding:12px;background:#2d5f8f;border-bottom-color:#16304a">CALIBRAR GIROSCOPIO</button>
+    <span style="grid-column:1/-1;color:#ffd23a;line-height:1.9;min-height:1.9em" id="calb">SUJETA EL MÓVIL EN HORIZONTAL, COMO AL JUGAR, Y PULSA CALIBRAR.</span>
+    <span style="grid-column:1/-1;color:#6f8399;font-size:8px" id="graw"></span>
   </div>
   <div class="keys">TECLADO: WASD · RATÓN MIRAR · CLIC DISPARO · ESPACIO SALTO · R RECARGAR</div>
 </div></div>
@@ -288,68 +291,73 @@ function tEnd(ev){for(const t of ev.changedTouches){const s=tch[t.identifier];if
   delete tch[t.identifier];}}
 ui.addEventListener('touchend',tEnd,{passive:false});ui.addEventListener('touchcancel',tEnd,{passive:false});
 
-/* giroscopio: velocidad de giro (deg/s) mapeada a la orientación de pantalla */
-let gyroOn=true,gyroSens=1.3,gyX=1,gyY=1,gyroSeen=false,gyroListen=false,gyroPend=[0,0];
-function onMotion(e){if(sensorMode)return;const r=e.rotationRate;if(!r||r.alpha==null&&r.beta==null&&r.gamma==null)return;
-  if(gyroSeen!==true){gyroSeen=true;$('gst').textContent='GIROSCOPIO: ACTIVO';$('gtag').textContent='GIRO: ON';}
+/* ---------- giroscopio: fuentes unificadas + calibración ---------- */
+let gyroOn=true,gyroSens=1.3,gyX=1,gyY=1,gyroSrc='',gyroListen=false,raw=[0,0,0],acc=[0,0,0],calib=false,cal=null;
+try{cal=JSON.parse(localStorage.getItem('h64cal')||'null');}catch(_){}
+const RANK={ori:1,motion:2,sensor:3},SRCN={ori:'ORIENTACIÓN',motion:'MOVIMIENTO',sensor:'SENSOR'};
+function ang(){const a=(screen.orientation&&typeof screen.orientation.angle==='number')?screen.orientation.angle:(+window.orientation||0);return((a%360)+360)%360;}
+function defMap(){if(gyroSrc==='sensor')return{ya:1,ys:1,pa:0,ps:1};const a=ang();
+  if(a===90)return{ya:0,ys:1,pa:1,ps:-1};if(a===270)return{ya:0,ys:-1,pa:1,ps:1};return{ya:1,ys:1,pa:0,ps:1};}
+function curMap(){if(cal&&cal.src===gyroSrc){const a=ang();if(cal.ang===a||gyroSrc==='sensor')return cal;
+  if((cal.ang+180)%360===a)return{ya:cal.ya,ys:-cal.ys,pa:cal.pa,ps:-cal.ps};}return defMap();}
+function gyroLabel(){$('gst').textContent='GIROSCOPIO: '+(gyroSrc?'ACTIVO ('+SRCN[gyroSrc]+')'+(cal&&cal.src===gyroSrc?' · CALIBRADO':' · SIN CALIBRAR'):'BUSCANDO...');$('gtag').textContent=gyroSrc?'GIRO: ON':'GIRO: OFF';}
+function feed(src,v,dt){
+  if(!(dt>0)||dt>.2)return;
+  if(!v.some(x=>Math.abs(x)>1e-6)&&!gyroSrc)return;
+  if(!gyroSrc||RANK[src]>RANK[gyroSrc]){gyroSrc=src;gyroLabel();}
+  if(src!==gyroSrc)return;
+  raw=v;
+  if(calib){for(let i=0;i<3;i++)acc[i]+=v[i]*dt;return;}
   if(!running||!gyroOn||P.dead)return;
-  const a=(screen.orientation&&screen.orientation.angle)??(window.orientation||0);
-  const bx=r.beta||0,gy=r.gamma||0;let yr,pr;
-  if(a===90){yr=bx;pr=-gy;}else if(a===270||a===-90){yr=-bx;pr=gy;}else{yr=gy;pr=bx;}
-  const dz=v=>Math.abs(v)<.6?0:v;
-  gyroPend[0]+=dz(yr);gyroPend[1]+=dz(pr);gyroPend.n=(gyroPend.n||0)+1;gyroPend.dt=(e.interval||16)/1000;}
-function applyGyro(){if(!gyroPend.n)return;const k=Math.PI/180*gyroSens*gyroPend.dt;
-  P.yaw+=gyroPend[0]*k*gyX;P.pitch+=gyroPend[1]*k*gyY*(invY?-1:1);P.pitch=Math.max(-1.35,Math.min(1.35,P.pitch));gyroPend[0]=gyroPend[1]=0;gyroPend.n=0;}
-/* plan B: si no llega rotationRate, usar cambios de deviceorientation */
-let lastOri=null,motionCount=0,oriCount=0;
-function onOri(e){oriCount++;if(sensorMode)return;if(e.alpha==null&&e.beta==null)return;
-  const cur={a:e.alpha||0,b:e.beta||0,g:e.gamma||0};
-  if(motionCount>0&&gyroSeen&&gyroSeen!=='ori'){lastOri=cur;return;}
-  if(!lastOri){lastOri=cur;return;}
-  const w=d=>{d=((d+540)%360)-180;return d;};
-  let da=w(cur.a-lastOri.a),db=cur.b-lastOri.b,dg=cur.g-lastOri.g;lastOri=cur;
-  if(Math.abs(db)>40||Math.abs(dg)>40||Math.abs(da)>40)return;
-  if(!gyroSeen){gyroSeen='ori';$('gst').textContent='GIROSCOPIO: ACTIVO (MODO ORIENTACIÓN)';$('gtag').textContent='GIRO: ON';}
-  if(!running||!gyroOn||P.dead)return;
-  const ang=(screen.orientation&&screen.orientation.angle)??(window.orientation||0);
-  let pr=ang===90?-dg:(ang===270||ang===-90)?dg:db;
-  const k=Math.PI/180*gyroSens;
-  P.yaw+=da*k*gyX;P.pitch+=pr*k*gyY*(invY?-1:1);P.pitch=Math.max(-1.35,Math.min(1.35,P.pitch));}
-function gyroDiag(){
-  if(gyroSeen)return;
-  let m;
-  if(!window.isSecureContext)m='BLOQUEADO: PÁGINA NO SEGURA ('+location.protocol.replace(':','').toUpperCase()+'). ÁBRELO DESDE UNA WEB HTTPS';
-  else if(!('DeviceMotionEvent' in window))m='ESTE NAVEGADOR NO EXPONE SENSORES';
-  else if(motionCount===0&&oriCount===0)m='NO LLEGAN DATOS: EL NAVEGADOR O EL VISOR BLOQUEA LOS SENSORES';
-  else m='LLEGAN EVENTOS PERO VACÍOS: EL MÓVIL NO TIENE GIROSCOPIO';
-  $('gst').textContent='GIROSCOPIO: '+m;$('gtag').textContent='GIRO: OFF';
+  const m=curMap(),dz=x=>Math.abs(x)<.012?0:x;
+  P.yaw+=dz(v[m.ya])*m.ys*dt*gyroSens*gyX;
+  P.pitch+=dz(v[m.pa])*m.ps*dt*gyroSens*gyY*(invY?-1:1);
+  P.pitch=Math.max(-1.35,Math.min(1.35,P.pitch));
 }
-/* modo principal: API Gyroscope de Chrome con ejes ya en coordenadas de pantalla */
-let sensorMode=false,gyroSensor=null;
-function startSensor(fallback){
-  if(gyroSensor){return;}
-  if(!('Gyroscope' in window)){fallback();return;}
-  try{
-    const s=new Gyroscope({frequency:60,referenceFrame:'screen'});let lastT=null;
-    s.addEventListener('reading',()=>{
-      if(!sensorMode){sensorMode=true;gyroSeen=true;$('gst').textContent='GIROSCOPIO: ACTIVO (SENSOR)';$('gtag').textContent='GIRO: ON';}
-      const ts=s.timestamp;const dt=lastT==null?0:Math.min(.1,(ts-lastT)/1000);lastT=ts;
-      if(!running||!gyroOn||P.dead||!dt)return;
-      const dz=v=>Math.abs(v)<.012?0:v;
-      P.yaw+=dz(s.y)*dt*gyroSens*gyX;
-      P.pitch+=dz(s.x)*dt*gyroSens*gyY*(invY?-1:1);
-      P.pitch=Math.max(-1.35,Math.min(1.35,P.pitch));
-    });
-    s.addEventListener('error',()=>{gyroSensor=null;sensorMode=false;fallback();});
-    s.start();gyroSensor=s;
-    setTimeout(()=>{if(!sensorMode){try{s.stop();}catch(_){}gyroSensor=null;fallback();}},1200);
-  }catch(_){fallback();}
+const D2R=Math.PI/180;
+function onMotion(e){const r=e.rotationRate;if(!r||(r.alpha==null&&r.beta==null&&r.gamma==null))return;
+  let iv=e.interval||16;if(iv<1)iv*=1000;feed('motion',[(r.beta||0)*D2R,(r.gamma||0)*D2R,(r.alpha||0)*D2R],iv/1000);}
+let lastO=null,lastOT=0;
+function onOri(e){if(e.beta==null&&e.alpha==null)return;const now=performance.now(),c=[e.beta||0,e.gamma||0,e.alpha||0];
+  if(lastO){const dt=(now-lastOT)/1000;let d=c.map((x,i)=>x-lastO[i]);d[2]=((d[2]+540)%360)-180;
+    if(d.every(x=>Math.abs(x)<40))feed('ori',d.map(x=>x*D2R/dt),dt);}
+  lastO=c;lastOT=now;}
+let gyroSensor=null;
+function startGyro(){
+  if(!gyroListen){gyroListen=true;
+    const listen=()=>{addEventListener('devicemotion',onMotion);addEventListener('deviceorientation',onOri);};
+    try{if(window.DeviceMotionEvent&&typeof DeviceMotionEvent.requestPermission==='function')DeviceMotionEvent.requestPermission().then(s=>{if(s==='granted')listen();}).catch(()=>{});else listen();}catch(_){listen();}
+    if('Gyroscope' in window){try{const s=new Gyroscope({frequency:60,referenceFrame:'screen'});let lt=null;
+      s.addEventListener('reading',()=>{const t=s.timestamp;if(lt!=null)feed('sensor',[s.x||0,s.y||0,s.z||0],(t-lt)/1000);lt=t;});
+      s.addEventListener('error',()=>{});s.start();gyroSensor=s;}catch(_){}}
+  }
+  setTimeout(()=>{if(!gyroSrc)$('gst').textContent='GIROSCOPIO: '+(!window.isSecureContext?'BLOQUEADO: PÁGINA NO SEGURA':'NO LLEGAN DATOS DEL SENSOR');},1500);
+  gyroLabel();
 }
-function startGyro(){startSensor(startGyroLegacy);}
-function startGyroLegacy(){
-  const go=()=>{if(!gyroListen){gyroListen=true;addEventListener('devicemotion',e=>{motionCount++;onMotion(e);});addEventListener('deviceorientation',onOri);}setTimeout(gyroDiag,1500);};
-  try{if(window.DeviceMotionEvent&&typeof DeviceMotionEvent.requestPermission==='function'){DeviceMotionEvent.requestPermission().then(s=>{if(s==='granted')go();else $('gst').textContent='GIROSCOPIO: PERMISO DENEGADO';}).catch(()=>{$('gst').textContent='GIROSCOPIO: PERMISO DENEGADO';});}else go();}catch(_){go();}
+/* calibración en 2 pasos */
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+async function calibrate(){
+  startGyro();const box=$('calb'),btn=$('calbtn');btn.disabled=true;
+  await sleep(400);
+  if(!gyroSrc){box.textContent='NO LLEGAN DATOS DEL GIROSCOPIO.';btn.disabled=false;return;}
+  const measure=async(txt)=>{for(let i=3;i>0;i--){box.textContent=txt+' EN '+i+'...';await sleep(700);}
+    acc=[0,0,0];calib=true;box.textContent=txt+' ¡AHORA!';await sleep(1600);calib=false;return acc.slice();};
+  const a1=await measure('1/2 · GIRA EL MÓVIL A TU DERECHA, COMO SI MIRARAS A LA DERECHA');
+  let ya=[0,1,2].sort((i,j)=>Math.abs(a1[j])-Math.abs(a1[i]))[0];
+  if(Math.abs(a1[ya])<.25){box.textContent='NO DETECTÉ GIRO. PRUEBA OTRA VEZ CON UN MOVIMIENTO MÁS AMPLIO.';btn.disabled=false;return;}
+  const ys=a1[ya]>0?-1:1;
+  box.textContent='BIEN. VUELVE AL CENTRO.';await sleep(1200);
+  const a2=await measure('2/2 · INCLINA EL MÓVIL HACIA ARRIBA, APUNTANDO AL TECHO');
+  const pa=[0,1,2].filter(i=>i!==ya).sort((i,j)=>Math.abs(a2[j])-Math.abs(a2[i]))[0];
+  if(Math.abs(a2[pa])<.25){box.textContent='NO DETECTÉ INCLINACIÓN. PRUEBA OTRA VEZ.';btn.disabled=false;return;}
+  const ps=a2[pa]>0?1:-1;
+  cal={src:gyroSrc,ang:ang(),ya,ys,pa,ps};try{localStorage.setItem('h64cal',JSON.stringify(cal));}catch(_){}
+  $('gyx').checked=false;$('gyy').checked=false;gyX=gyY=1;
+  box.textContent='¡CALIBRADO! EJES: GIRO='+'XYZ'[ya]+(ys>0?'+':'-')+' · INCLINACIÓN='+'XYZ'[pa]+(ps>0?'+':'-');
+  gyroLabel();btn.disabled=false;
 }
+setInterval(()=>{if(running||!gyroSrc)return;$('graw').textContent='DATOS '+SRCN[gyroSrc]+': X '+raw[0].toFixed(2)+'  Y '+raw[1].toFixed(2)+'  Z '+raw[2].toFixed(2);},200);
+$('calbtn').addEventListener('click',()=>{audioOn();calibrate();});
 $('gyo').addEventListener('change',e=>gyroOn=e.target.checked);
 $('gys').addEventListener('input',e=>gyroSens=+e.target.value);
 $('gyx').addEventListener('change',e=>gyX=e.target.checked?-1:1);
@@ -383,8 +391,7 @@ function step(now){
   let dt=Math.min(.05,(now-last)/1000);last=now;
   if(!running){render(0);return;}
   t+=dt;
-  applyGyro();
-  // movimiento
+    // movimiento
   let mx=joy.x,mz=joy.y;
   if(keys.KeyW||keys.ArrowUp)mz=-1;if(keys.KeyS||keys.ArrowDown)mz=1;if(keys.KeyA||keys.ArrowLeft)mx=-1;if(keys.KeyD||keys.ArrowRight)mx=1;
   const ml=Math.hypot(mx,mz);if(ml>1){mx/=ml;mz/=ml;}
